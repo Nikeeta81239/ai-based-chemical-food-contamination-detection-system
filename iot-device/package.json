@@ -1,0 +1,12 @@
+{
+  "name": "ai-food-contamination-iot-simulator",
+  "version": "1.0.0",
+  "description": "IoT Sensor Simulator for Food Contamination Detection System",
+  "main": "sensor_simulator.js",
+  "scripts": {
+    "start": "node sensor_simulator.js"
+  },
+  "dependencies": {
+    "axios": "^1.4.0"
+  }
+}

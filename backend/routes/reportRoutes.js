@@ -1,0 +1,285 @@
+const express = require('express');
+const router = express.Router();
+const Report = require('../models/Report');
+const Analysis = require('../models/Analysis');
+const PDFDocument = require('pdfkit');
+const createCsvWriter = require('csv-writer').createObjectCsvWriter;
+const fs = require('fs');
+const path = require('path');
+
+// Get all reports with filtering
+router.get('/', async (req, res) => {
+  try {
+    const filters = {
+      foodType: req.query.foodType,
+      contaminationLevel: req.query.contaminationLevel,
+      location: req.query.location,
+      dateRange: req.query.dateRange
+    };
+
+    const reports = await Report.getFilteredReports(filters);
+    
+    // Transform data for frontend
+    const transformedReports = reports.map(report => ({
+      id: report.reportId,
+      foodType: report.sampleInfo.foodType,
+      sampleSource: report.sampleInfo.sampleSource,
+      location: report.sampleInfo.location,
+      sensorValues: report.sensorValues,
+      prediction: report.results.prediction,
+      safetyScore: report.results.confidence,
+      confidence: report.results.confidence,
+      timestamp: report.generatedAt,
+      inspector: report.inspector.name
+    }));
+
+    res.json({
+      success: true,
+      data: transformedReports
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message
+    });
+  }
+});
+
+// Generate report from analysis
+router.post('/generate', async (req, res) => {
+  try {
+    const { analysisId, inspector } = req.body;
+
+    const analysis = await Analysis.findById(analysisId);
+    if (!analysis) {
+      return res.status(404).json({
+        success: false,
+        message: 'Analysis not found'
+      });
+    }
+
+    const report = new Report({
+      analysisId: analysis._id,
+      sampleInfo: analysis.sampleInfo,
+      results: analysis.prediction,
+      sensorValues: analysis.sensorData,
+      inspector: inspector
+    });
+
+    await report.save();
+
+    res.status(201).json({
+      success: true,
+      message: 'Report generated successfully',
+      data: report
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message
+    });
+  }
+});
+
+// Download report in specified format
+router.get('/download', async (req, res) => {
+  try {
+    const { format = 'pdf', filters = {} } = req.query;
+
+    const reports = await Report.getFilteredReports(filters);
+    
+    if (format === 'pdf') {
+      const pdfBuffer = await generatePDFReport(reports);
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', 'attachment; filename=food-safety-reports.pdf');
+      res.send(pdfBuffer);
+    } else if (format === 'csv') {
+      const csvBuffer = await generateCSVReport(reports);
+      res.setHeader('Content-Type', 'text/csv');
+      res.setHeader('Content-Disposition', 'attachment; filename=food-safety-reports.csv');
+      res.send(csvBuffer);
+    } else {
+      res.status(400).json({
+        success: false,
+        message: 'Invalid format. Use pdf or csv'
+      });
+    }
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message
+    });
+  }
+});
+
+// Get specific report
+router.get('/:id', async (req, res) => {
+  try {
+    const report = await Report.findOne({ reportId: req.params.id })
+      .populate('analysisId');
+    
+    if (!report) {
+      return res.status(404).json({
+        success: false,
+        message: 'Report not found'
+      });
+    }
+    
+    res.json({
+      success: true,
+      data: report
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message
+    });
+  }
+});
+
+// Update report status
+router.put('/:id/status', async (req, res) => {
+  try {
+    const { status, reviewedBy, approvedBy } = req.body;
+    
+    const updateData = { status };
+    if (status === 'reviewed') {
+      updateData.reviewedAt = new Date();
+      updateData.reviewedBy = reviewedBy;
+    } else if (status === 'approved') {
+      updateData.approvedAt = new Date();
+      updateData.approvedBy = approvedBy;
+    }
+    
+    const report = await Report.findOneAndUpdate(
+      { reportId: req.params.id },
+      updateData,
+      { new: true }
+    );
+    
+    if (!report) {
+      return res.status(404).json({
+        success: false,
+        message: 'Report not found'
+      });
+    }
+    
+    res.json({
+      success: true,
+      message: 'Report status updated successfully',
+      data: report
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message
+    });
+  }
+});
+
+// Generate PDF Report
+async function generatePDFReport(reports) {
+  return new Promise((resolve, reject) => {
+    try {
+      const doc = new PDFDocument();
+      const chunks = [];
+
+      doc.on('data', chunk => chunks.push(chunk));
+      doc.on('end', () => resolve(Buffer.concat(chunks)));
+      doc.on('error', reject);
+
+      // Add content to PDF
+      doc.fontSize(20).text('Food Safety Reports', { align: 'center' });
+      doc.moveDown();
+      
+      doc.fontSize(12).text(`Generated on: ${new Date().toLocaleDateString()}`);
+      doc.text(`Total Reports: ${reports.length}`);
+      doc.moveDown();
+
+      reports.forEach((report, index) => {
+        if (index > 0) doc.addPage();
+        
+        doc.fontSize(16).text(`Report ID: ${report.reportId}`);
+        doc.fontSize(12).text(`Food Type: ${report.sampleInfo.foodType}`);
+        doc.text(`Sample Source: ${report.sampleInfo.sampleSource}`);
+        doc.text(`Location: ${report.sampleInfo.location}`);
+        doc.text(`Generated: ${report.generatedAt.toLocaleDateString()}`);
+        doc.text(`Inspector: ${report.inspector.name}`);
+        doc.moveDown();
+        
+        doc.fontSize(14).text('Analysis Results:');
+        doc.fontSize(12).text(`Prediction: ${report.results.prediction}`);
+        doc.text(`Confidence: ${report.results.confidence}%`);
+        doc.text(`Safety Score: ${report.results.safetyScore}%`);
+        doc.text(`Contamination Type: ${report.results.contaminationType || 'None'}`);
+        doc.moveDown();
+        
+        doc.fontSize(14).text('Sensor Values:');
+        Object.entries(report.sensorValues).forEach(([sensor, value]) => {
+          doc.fontSize(12).text(`${sensor}: ${value} ppm`);
+        });
+        doc.moveDown();
+        
+        if (report.results.explanation) {
+          doc.fontSize(14).text('Explanation:');
+          doc.fontSize(12).text(report.results.explanation, { width: 500 });
+        }
+      });
+
+      doc.end();
+    } catch (error) {
+      reject(error);
+    }
+  });
+}
+
+// Generate CSV Report
+async function generateCSVReport(reports) {
+  const csvPath = path.join(__dirname, '../temp/reports.csv');
+  
+  const csvWriter = createCsvWriter({
+    path: csvPath,
+    header: [
+      { id: 'reportId', title: 'Report ID' },
+      { id: 'foodType', title: 'Food Type' },
+      { id: 'sampleSource', title: 'Sample Source' },
+      { id: 'location', title: 'Location' },
+      { id: 'prediction', title: 'Prediction' },
+      { id: 'confidence', title: 'Confidence (%)' },
+      { id: 'safetyScore', title: 'Safety Score (%)' },
+      { id: 'contaminationType', title: 'Contamination Type' },
+      { id: 'inspectorName', title: 'Inspector' },
+      { id: 'generatedAt', title: 'Generated Date' },
+      { id: 'ammonia', title: 'Ammonia (ppm)' },
+      { id: 'methane', title: 'Methane (ppm)' },
+      { id: 'ethanol', title: 'Ethanol (ppm)' },
+      { id: 'hydrogenSulfide', title: 'Hydrogen Sulfide (ppm)' }
+    ]
+  });
+
+  const records = reports.map(report => ({
+    reportId: report.reportId,
+    foodType: report.sampleInfo.foodType,
+    sampleSource: report.sampleInfo.sampleSource,
+    location: report.sampleInfo.location,
+    prediction: report.results.prediction,
+    confidence: report.results.confidence,
+    safetyScore: report.results.safetyScore,
+    contaminationType: report.results.contaminationType || 'None',
+    inspectorName: report.inspector.name,
+    generatedAt: report.generatedAt.toLocaleDateString(),
+    ammonia: report.sensorValues.ammonia || 0,
+    methane: report.sensorValues.methane || 0,
+    ethanol: report.sensorValues.ethanol || 0,
+    hydrogenSulfide: report.sensorValues.hydrogenSulfide || 0
+  }));
+
+  await csvWriter.writeRecords(records);
+  
+  const csvBuffer = fs.readFileSync(csvPath);
+  fs.unlinkSync(csvPath); // Clean up temp file
+  
+  return csvBuffer;
+}
+
+module.exports = router;

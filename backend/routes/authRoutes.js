@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const emailService = require('../services/emailService');
 
 // Login
 router.post('/login', async (req, res) => {
@@ -17,7 +18,7 @@ router.post('/login', async (req, res) => {
     }
 
     // Find user
-    const user = await User.findByEmail(email);
+    const user = await User.findByEmail(email.trim());
     if (!user) {
       return res.status(401).json({
         success: false,
@@ -88,7 +89,7 @@ router.post('/login', async (req, res) => {
 // Register (for admin users to create new accounts)
 router.post('/register', async (req, res) => {
   try {
-    const { name, email, password, role = 'inspector', department } = req.body;
+    const { name, email, password, role = 'lab_staff', department } = req.body;
 
     // Validate input
     if (!name || !email || !password) {
@@ -99,7 +100,7 @@ router.post('/register', async (req, res) => {
     }
 
     // Check if user already exists
-    const existingUser = await User.findByEmail(email);
+    const existingUser = await User.findByEmail(email.trim());
     if (existingUser) {
       return res.status(400).json({
         success: false,
@@ -110,7 +111,7 @@ router.post('/register', async (req, res) => {
     // Create new user
     const user = new User({
       name,
-      email,
+      email: email.trim(),
       password,
       role,
       department
@@ -325,6 +326,118 @@ router.post('/refresh', async (req, res) => {
     res.status(401).json({
       success: false,
       message: 'Invalid refresh token'
+    });
+  }
+});
+
+// Forgot Access Code
+router.post('/forgot-access', async (req, res) => {
+  try {
+    const { email } = req.body;
+
+    // Validate input
+    if (!email) {
+      return res.status(400).json({
+        success: false,
+        message: 'Email is required'
+      });
+    }
+
+    // Find user
+    const user = await User.findByEmail(email.trim());
+    if (!user) {
+      // Don't reveal if user exists or not for security
+      return res.json({
+        success: true,
+        message: 'If an account with this email exists, an access code will be sent'
+      });
+    }
+
+    // Check if user is active
+    if (!user.isActive) {
+      return res.json({
+        success: true,
+        message: 'If an account with this email exists, an access code will be sent'
+      });
+    }
+
+    // Generate and save access code
+    await user.generateAccessCode();
+
+    // Send email with access code
+    try {
+      await emailService.sendAccessCodeEmail(
+        user.email,
+        user.accessCode.code,
+        user.name
+      );
+    } catch (emailError) {
+      console.error('Failed to send email:', emailError);
+      // Still return success to not reveal email issues
+      return res.json({
+        success: true,
+        message: 'If an account with this email exists, an access code will be sent'
+      });
+    }
+
+    res.json({
+      success: true,
+      message: 'Access code sent to your email'
+    });
+
+  } catch (error) {
+    console.error('Forgot access error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Internal server error'
+    });
+  }
+});
+
+// Verify Access Code
+router.post('/verify-access-code', async (req, res) => {
+  try {
+    const { email, code } = req.body;
+
+    // Validate input
+    if (!email || !code) {
+      return res.status(400).json({
+        success: false,
+        message: 'Email and access code are required'
+      });
+    }
+
+    // Find user
+    const user = await User.findByEmail(email.trim());
+    if (!user) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid email or access code'
+      });
+    }
+
+    // Verify access code
+    const isValidCode = await user.verifyAccessCode(code);
+    if (!isValidCode) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid or expired access code'
+      });
+    }
+
+    // Clear the access code after successful verification
+    await user.clearAccessCode();
+
+    res.json({
+      success: true,
+      message: 'Access code verified successfully'
+    });
+
+  } catch (error) {
+    console.error('Verify access code error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Internal server error'
     });
   }
 });

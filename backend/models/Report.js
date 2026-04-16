@@ -10,7 +10,7 @@ const reportSchema = new mongoose.Schema({
   analysisId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Analysis',
-    required: true
+    required: false
   },
   sampleInfo: {
     foodType: String,
@@ -23,6 +23,31 @@ const reportSchema = new mongoose.Schema({
     safetyScore: Number,
     contaminationType: String,
     explanation: String
+  },
+  // AI Analysis Fields
+  reportText: {
+    type: String,
+    required: true
+  },
+  detectedChemicals: [{
+    name: String,
+    concentration: String,
+    unit: String
+  }],
+  aiAnalyzed: {
+    type: Boolean,
+    default: false
+  },
+  analysisTime: Date,
+  riskLevel: {
+    type: String,
+    enum: ['Low', 'Medium', 'High']
+  },
+  aiAnalysis: {
+    chemicals_detected: [String],
+    risk_level: String,
+    result: String,
+    confidence: Number
   },
   sensorValues: {
     ammonia: Number,

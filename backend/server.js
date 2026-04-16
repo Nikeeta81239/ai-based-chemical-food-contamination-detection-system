@@ -18,6 +18,7 @@ const predictionRoutes = require('./routes/predictionRoutes');
 const reportRoutes = require('./routes/reportRoutes');
 const adminRoutes = require('./routes/adminRoutes');
 const authRoutes = require('./routes/authRoutes');
+const aiRoutes = require('./routes/aiRoutes');
 
 // Initialize Express app
 const app = express();
@@ -41,7 +42,13 @@ app.use(cors({
 // Rate limiting
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 100 // limit each IP to 100 requests per windowMs
+  max: 1000, // increased for development
+  message: {
+    success: false,
+    message: 'Too many requests from this IP, please try again after 15 minutes'
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
 });
 app.use('/api/', limiter);
 
@@ -79,6 +86,7 @@ app.use('/api/analyze', predictionRoutes);
 app.use('/api/reports', reportRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/auth', authRoutes);
+app.use('/api/ai', aiRoutes);
 
 // Health check endpoint
 app.get('/api/health', (req, res) => {
@@ -109,7 +117,32 @@ app.use((err, req, res, next) => {
 });
 
 // Start server
-const PORT = process.env.PORT || 5000;
+const PORT = parseInt(process.env.PORT || 5000, 10);
+
+// Helper to start listening with EADDRINUSE handling
+function listenOnPort(port, aiMode) {
+  server.listen(port, () => {
+    console.log(`🚀 Server running on port ${port}${aiMode === 'fallback' ? ' (AI fallback mode)' : ''}`);
+    console.log(`🌍 Environment: ${process.env.NODE_ENV || 'development'}`);
+    console.log(`📡 Socket.IO enabled for real-time updates`);
+    if (aiMode === 'fallback') {
+      console.log(`⚠️ AI Service using rule-based fallback`);
+    } else {
+      console.log(`🧠 LSTM Model ready for food contamination detection`);
+    }
+  });
+
+  server.on('error', (err) => {
+    if (err.code === 'EADDRINUSE') {
+      console.warn(`⚠️ Port ${port} is already in use, trying port ${port + 1}...`);
+      server.close();
+      listenOnPort(port + 1, aiMode);
+    } else {
+      console.error('❌ Server error:', err);
+      process.exit(1);
+    }
+  });
+}
 
 // Initialize AI Service before starting server
 async function startServer() {
@@ -117,22 +150,11 @@ async function startServer() {
     console.log('🤖 Initializing AI Service...');
     await aiService.initialize();
     console.log('✅ AI Service initialized successfully');
-    
-    server.listen(PORT, () => {
-      console.log(`🚀 Server running on port ${PORT}`);
-      console.log(`🌍 Environment: ${process.env.NODE_ENV || 'development'}`);
-      console.log(`📡 Socket.IO enabled for real-time updates`);
-      console.log(`🧠 LSTM Model ready for food contamination detection`);
-    });
+    listenOnPort(PORT, 'full');
   } catch (error) {
     console.error('❌ Failed to initialize AI Service:', error);
     // Start server anyway with fallback AI
-    server.listen(PORT, () => {
-      console.log(`🚀 Server running on port ${PORT} (AI fallback mode)`);
-      console.log(`🌍 Environment: ${process.env.NODE_ENV || 'development'}`);
-      console.log(`📡 Socket.IO enabled for real-time updates`);
-      console.log(`⚠️ AI Service using rule-based fallback`);
-    });
+    listenOnPort(PORT, 'fallback');
   }
 }
 
@@ -149,4 +171,5 @@ process.on('SIGTERM', () => {
   });
 });
 
-module.exports = app;
+module.exports = app; 
+// Trigger nodemon restart

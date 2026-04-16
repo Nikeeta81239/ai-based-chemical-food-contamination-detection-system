@@ -23,3 +23,7 @@ __pycache__/
 # IDE
 .vscode/
 .idea/
+
+# Python virtual environment
+venv/
+ai-model/venv/

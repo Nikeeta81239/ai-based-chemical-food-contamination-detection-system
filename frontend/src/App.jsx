@@ -8,6 +8,12 @@ import Reports from './pages/Reports';
 import AdminPanel from './pages/AdminPanel';
 import Login from './pages/Login';
 import Register from './pages/Register';
+import ForgotAccess from './pages/ForgotAccess';
+import RoleBasedDashboard from './pages/RoleBasedDashboard';
+import LabStaffDashboard from './pages/LabStaffDashboard';
+import RDResearcherDashboard from './pages/RDResearcherDashboard';
+import ControlOfficerDashboard from './pages/ControlOfficerDashboard';
+import ManagementDashboard from './pages/ManagementDashboard';
 
 import './App.css';
 
@@ -164,7 +170,7 @@ const MainLayout = ({ children }) => {
 
 function App() {
   return (
-    <Router>
+    <Router future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
       <Routes>
         {/* Auth Routes */}
         <Route
@@ -183,6 +189,14 @@ function App() {
             </AuthLayout>
           }
         />
+        <Route
+          path="/forgot-access"
+          element={
+            <AuthLayout>
+              <ForgotAccess />
+            </AuthLayout>
+          }
+        />
 
         {/* Protected Routes */}
         <Route
@@ -190,7 +204,7 @@ function App() {
           element={
             <ProtectedRoute>
               <MainLayout>
-                <Dashboard />
+                <RoleBasedDashboard />
               </MainLayout>
             </ProtectedRoute>
           }
@@ -223,6 +237,48 @@ function App() {
                 <AdminPanel />
               </MainLayout>
             </RoleProtectedRoute>
+          }
+        />
+
+        {/* Role-specific Dashboard Routes */}
+        <Route
+          path="/lab-staff"
+          element={
+            <ProtectedRoute>
+              <MainLayout>
+                <LabStaffDashboard />
+              </MainLayout>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/rd-researcher"
+          element={
+            <ProtectedRoute>
+              <MainLayout>
+                <RDResearcherDashboard />
+              </MainLayout>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/control-officer"
+          element={
+            <ProtectedRoute>
+              <MainLayout>
+                <ControlOfficerDashboard />
+              </MainLayout>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/management"
+          element={
+            <ProtectedRoute>
+              <MainLayout>
+                <ManagementDashboard />
+              </MainLayout>
+            </ProtectedRoute>
           }
         />
 

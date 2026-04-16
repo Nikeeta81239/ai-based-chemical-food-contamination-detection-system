@@ -6,6 +6,7 @@ const PDFDocument = require('pdfkit');
 const createCsvWriter = require('csv-writer').createObjectCsvWriter;
 const fs = require('fs');
 const path = require('path');
+const { GoogleGenerativeAI } = require('@google/generative-ai');
 
 // Get all reports with filtering
 router.get('/', async (req, res) => {
@@ -281,5 +282,106 @@ async function generateCSVReport(reports) {
   
   return csvBuffer;
 }
+
+// Gemini AI Analysis for Report
+router.post('/analyze/:id', async (req, res) => {
+  try {
+    const report = await Report.findOne({ reportId: req.params.id });
+    
+    if (!report) {
+      return res.status(404).json({
+        success: false,
+        message: 'Report not found'
+      });
+    }
+
+    // Initialize Gemini AI
+    const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+    const model = genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
+
+    // Construct the prompt for Gemini
+    const prompt = `Analyze food contamination in this report and return JSON only:
+    Report Text: ${report.reportText}
+    
+    Output format:
+    {
+      "chemicals": [],
+      "risk_level": "",
+      "result": "safe | moderate | dangerous",
+      "score": number
+    }`;
+
+    // Call Gemini API
+    const response = await model.generateContent(prompt);
+    const resultText = response.response.text();
+    
+    // Parse the JSON response
+    let aiResult;
+    try {
+      // Extract JSON from the response
+      const jsonMatch = resultText.match(/\{[\s\S]*\}/);
+      if (jsonMatch) {
+        aiResult = JSON.parse(jsonMatch[0]);
+      } else {
+        throw new Error('No JSON found in response');
+      }
+    } catch (parseError) {
+      console.error('Failed to parse Gemini response:', parseError);
+      return res.status(500).json({
+        success: false,
+        message: 'Failed to parse AI response'
+      });
+    }
+
+    // Update report with AI analysis
+    report.aiAnalysis = {
+      chemicals_detected: aiResult.chemicals || [],
+      risk_level: aiResult.risk_level || 'Low',
+      result: aiResult.result || 'safe',
+      confidence: aiResult.score || 0.8
+    };
+    
+    report.detectedChemicals = (aiResult.chemicals || []).map(chem => ({
+      name: chem,
+      concentration: 'N/A',
+      unit: 'N/A'
+    }));
+    
+    report.aiAnalyzed = true;
+    report.analysisTime = new Date();
+    report.riskLevel = aiResult.risk_level || 'Low';
+    
+    // Update results based on AI analysis
+    if (aiResult.result) {
+      report.results.prediction = aiResult.result === 'safe' ? 'safe' : 
+                                  aiResult.result === 'moderate' ? 'moderate' : 'dangerous';
+      report.results.safetyScore = aiResult.score ? Math.round(aiResult.score * 100) : 75;
+      report.results.confidence = aiResult.score ? Math.round(aiResult.score * 100) : 75;
+    }
+
+    await report.save();
+
+    res.json({
+      success: true,
+      message: 'Report analyzed successfully with Gemini AI',
+      data: {
+        chemicals: aiResult.chemicals || [],
+        risk_level: aiResult.risk_level || 'Low',
+        result: aiResult.result || 'safe',
+        score: aiResult.score || 0.8,
+        reportId: report.reportId,
+        analysisTime: report.analysisTime
+      }
+    });
+
+  } catch (error) {
+    console.error('Gemini AI analysis error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to analyze report with AI',
+      error: error.message
+    });
+  }
+});
 
 module.exports = router;

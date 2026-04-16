@@ -9,7 +9,7 @@ const Register = () => {
     password: '',
     confirmPassword: '',
     department: 'Laboratory',
-    role: 'inspector'
+    role: 'lab_staff'
   });
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
@@ -28,9 +28,10 @@ const Register = () => {
   ];
 
   const roles = [
-    { value: 'inspector', label: 'Food Safety Inspector', description: 'Can analyze samples and view reports' },
-    { value: 'viewer', label: 'Report Viewer', description: 'Can only view reports and analytics' },
-    { value: 'admin', label: 'System Administrator', description: 'Full system access and user management' }
+    { value: 'lab_staff', label: 'Lab Staff', description: 'Can submit samples and view basic reports' },
+    { value: 'rd_researcher', label: 'R&D Researcher', description: 'Can analyze samples with AI and view detailed reports' },
+    { value: 'control_officer', label: 'Control Officer', description: 'Can verify samples and manage quality control' },
+    { value: 'management', label: 'Management', description: 'Full system access and analytics dashboard' }
   ];
 
   // AI scanning animation text
@@ -74,8 +75,6 @@ const Register = () => {
       errors.password = 'Password is required';
     } else if (formData.password.length < 6) {
       errors.password = 'Password must be at least 6 characters';
-    } else if (!/(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/.test(formData.password)) {
-      errors.password = 'Password must contain uppercase, lowercase, and number';
     }
 
     if (formData.password !== formData.confirmPassword) {

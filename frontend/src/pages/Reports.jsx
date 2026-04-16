@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { FileText, Download, Filter, Calendar, Search, BarChart3, TrendingUp, AlertTriangle, CheckCircle, Eye, ChevronDown, X, Trash2 } from 'lucide-react';
+import { FileText, Download, Filter, Calendar, Search, BarChart3, TrendingUp, AlertTriangle, CheckCircle, Eye, ChevronDown, X, Trash2, Brain, Loader2 } from 'lucide-react';
 import Charts from '../components/Charts';
 
 const Reports = () => {
@@ -14,75 +14,49 @@ const Reports = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [showFilters, setShowFilters] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [analyzingReports, setAnalyzingReports] = useState(new Set());
 
-  // Mock data
-  const mockReports = [
-    {
-      id: 'RPT001',
-      foodType: 'Vegetables',
-      sampleSource: 'Local Market A',
-      location: 'Warehouse 1',
-      sensorValues: { ammonia: 25, methane: 80, ethanol: 20, hydrogenSulfide: 3 },
-      prediction: 'safe',
-      safetyScore: 92,
-      confidence: 95,
-      timestamp: new Date('2024-01-15T10:30:00'),
-      inspector: 'John Smith'
-    },
-    {
-      id: 'RPT002',
-      foodType: 'Dairy Products',
-      sampleSource: 'Supplier B',
-      location: 'Storage Facility 2',
-      sensorValues: { ammonia: 45, methane: 120, ethanol: 30, hydrogenSulfide: 8 },
-      prediction: 'dangerous',
-      safetyScore: 23,
-      confidence: 91,
-      timestamp: new Date('2024-01-15T11:45:00'),
-      inspector: 'Sarah Johnson'
-    },
-    {
-      id: 'RPT003',
-      foodType: 'Fruits',
-      sampleSource: 'Organic Farm C',
-      location: 'Cold Storage 3',
-      sensorValues: { ammonia: 30, methane: 95, ethanol: 25, hydrogenSulfide: 4 },
-      prediction: 'moderate',
-      safetyScore: 58,
-      confidence: 78,
-      timestamp: new Date('2024-01-15T14:20:00'),
-      inspector: 'Mike Wilson'
-    },
-    {
-      id: 'RPT004',
-      foodType: 'Meat',
-      sampleSource: 'Butcher Shop D',
-      location: 'Processing Unit 1',
-      sensorValues: { ammonia: 35, methane: 110, ethanol: 28, hydrogenSulfide: 6 },
-      prediction: 'moderate',
-      safetyScore: 65,
-      confidence: 82,
-      timestamp: new Date('2024-01-15T16:10:00'),
-      inspector: 'Emily Brown'
-    },
-    {
-      id: 'RPT005',
-      foodType: 'Seafood',
-      sampleSource: 'Fish Market E',
-      location: 'Cold Storage 1',
-      sensorValues: { ammonia: 20, methane: 70, ethanol: 18, hydrogenSulfide: 2 },
-      prediction: 'safe',
-      safetyScore: 88,
-      confidence: 93,
-      timestamp: new Date('2024-01-15T17:30:00'),
-      inspector: 'John Smith'
-    }
-  ];
-
+  // Fetch reports from API
   useEffect(() => {
-    setReports(mockReports);
-    setFilteredReports(mockReports);
+    fetchReports();
   }, []);
+
+  const fetchReports = async () => {
+    try {
+      const token = localStorage.getItem('token');
+      const response = await fetch('/api/reports', {
+        headers: {
+          'Authorization': `Bearer ${token}`
+        }
+      });
+      
+      const data = await response.json();
+      if (data.success) {
+        // Transform API data to match component structure
+        const transformedReports = data.data.map(report => ({
+          id: report.id,
+          foodType: report.foodType,
+          sampleSource: report.sampleSource,
+          location: report.location,
+          sensorValues: report.sensorValues || { ammonia: 0, methane: 0, ethanol: 0, hydrogenSulfide: 0 },
+          prediction: report.prediction,
+          safetyScore: report.safetyScore,
+          confidence: report.confidence,
+          timestamp: new Date(report.timestamp),
+          inspector: report.inspector,
+          aiAnalyzed: report.aiAnalyzed || false,
+          analysisTime: report.analysisTime,
+          detectedChemicals: report.detectedChemicals || [],
+          riskLevel: report.riskLevel,
+          reportText: report.reportText || 'Sample report text for analysis'
+        }));
+        setReports(transformedReports);
+        setFilteredReports(transformedReports);
+      }
+    } catch (error) {
+      console.error('Error fetching reports:', error);
+    }
+  };
 
   useEffect(() => {
     let filtered = reports;
@@ -143,6 +117,57 @@ const Reports = () => {
     setSearchTerm('');
   };
 
+  const analyzeWithGemini = async (reportId) => {
+    try {
+      setAnalyzingReports(prev => new Set(prev).add(reportId));
+      
+      const token = localStorage.getItem('token');
+      const response = await fetch(`/api/reports/analyze/${reportId}`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      });
+
+      const data = await response.json();
+      
+      if (data.success) {
+        // Update the report in state with AI analysis results
+        setReports(prev => prev.map(report => {
+          if (report.id === reportId) {
+            return {
+              ...report,
+              prediction: data.data.result === 'safe' ? 'safe' : 
+                       data.data.result === 'moderate' ? 'moderate' : 'dangerous',
+              safetyScore: Math.round(data.data.score * 100),
+              confidence: Math.round(data.data.score * 100),
+              aiAnalyzed: true,
+              analysisTime: new Date(data.data.analysisTime),
+              detectedChemicals: data.data.chemicals.map(chem => ({
+                name: chem,
+                concentration: 'N/A',
+                unit: 'N/A'
+              })),
+              riskLevel: data.data.risk_level
+            };
+          }
+          return report;
+        }));
+      } else {
+        console.error('AI analysis failed:', data.message);
+      }
+    } catch (error) {
+      console.error('Error analyzing report:', error);
+    } finally {
+      setAnalyzingReports(prev => {
+        const newSet = new Set(prev);
+        newSet.delete(reportId);
+        return newSet;
+      });
+    }
+  };
+
   const deleteReport = (id) => {
     if (window.confirm(`Are you sure you want to delete report ${id}?`)) {
       setReports(prev => prev.filter(r => r.id !== id));
@@ -201,7 +226,10 @@ const Reports = () => {
       moderate: { color: 'amber', icon: AlertTriangle, label: 'Moderate Risk' },
       dangerous: { color: 'rose', icon: AlertTriangle, label: 'Hazardous' }
     };
-    const { color, icon: Icon, label } = config[prediction];
+    const safePrediction = prediction?.toLowerCase() || 'unknown';
+    const badgeConfig = config[safePrediction] || { color: 'slate', icon: AlertTriangle, label: prediction || 'Unknown' };
+    const { color, icon: Icon, label } = badgeConfig;
+    
     return (
       <span className={`inline-flex items-center space-x-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-${color}-50 border border-${color}-100 text-${color}-700 shadow-sm`}>
         <Icon className="w-3.5 h-3.5" />
@@ -420,9 +448,10 @@ const Reports = () => {
                   <th className="px-8 py-5 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">Integrity Status</th>
                   <th className="px-8 py-5 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">Score</th>
                   <th className="px-8 py-5 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">Precision</th>
+                  <th className="px-8 py-5 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">AI Status</th>
                   <th className="px-8 py-5 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">Temporal</th>
                   <th className="px-8 py-5 text-left text-[10px] font-black text-slate-400 uppercase tracking-widest">Auditor</th>
-                  <th className="px-8 py-5 text-center text-[10px] font-black text-slate-400 uppercase tracking-widest">Manage</th>
+                  <th className="px-8 py-5 text-center text-[10px] font-black text-slate-400 uppercase tracking-widest">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -439,12 +468,42 @@ const Reports = () => {
                       </span>
                     </td>
                     <td className="px-8 py-6 whitespace-nowrap text-xs font-black text-slate-400 tracking-widest">{report.confidence}%</td>
+                    <td className="px-8 py-6 whitespace-nowrap">
+                      {report.aiAnalyzed ? (
+                        <div className="flex items-center space-x-2">
+                          <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                          <span className="text-xs font-bold text-emerald-600">Analyzed</span>
+                          {report.analysisTime && (
+                            <span className="text-xs text-slate-400">
+                              {new Date(report.analysisTime).toLocaleTimeString()}
+                            </span>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="text-xs font-semibold text-slate-400">Not Analyzed</span>
+                      )}
+                    </td>
                     <td className="px-8 py-6 whitespace-nowrap text-xs font-bold text-slate-500">
                       {report.timestamp.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}
                     </td>
                     <td className="px-8 py-6 whitespace-nowrap text-sm font-extrabold text-slate-700">{report.inspector}</td>
                     <td className="px-8 py-6 whitespace-nowrap text-center">
                       <div className="flex items-center justify-center space-x-2">
+                        <button
+                          onClick={() => analyzeWithGemini(report.id)}
+                          disabled={analyzingReports.has(report.id)}
+                          className={`p-2.5 rounded-xl transition-all ${
+                            analyzingReports.has(report.id)
+                              ? 'bg-slate-100 text-slate-400 cursor-not-allowed'
+                              : 'bg-indigo-50 border border-indigo-100 text-indigo-600 hover:bg-indigo-100 hover:shadow-md'
+                          }`}
+                        >
+                          {analyzingReports.has(report.id) ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : (
+                            <Brain className="w-4 h-4" />
+                          )}
+                        </button>
                         <button
                           onClick={() => window.print()}
                           className="p-2.5 bg-slate-50 border border-slate-100 rounded-xl text-indigo-600 opacity-40 group-hover:opacity-100 transition-all hover:bg-white hover:shadow-md"

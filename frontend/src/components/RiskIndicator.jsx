@@ -7,6 +7,7 @@ const RiskIndicator = ({
   safetyScore = 100,
   contaminationType = null,
   explanation = '',
+  modelType = 'LSTM Neural Core',
   size = 'large',
   animated = false
 }) => {
@@ -94,9 +95,14 @@ const RiskIndicator = ({
             </div>
           </div>
 
-          <div className={`px-5 py-2 rounded-2xl ${precision.bg} ${precision.color} flex items-center space-x-2`}>
-            <div className={`w-2 h-2 rounded-full bg-current animate-pulse`} />
-            <span className="font-extrabold text-xs uppercase tracking-wider">{confidence}% Confidence</span>
+          <div className="flex flex-col items-end gap-2">
+            <div className={`px-5 py-2 rounded-2xl ${precision.bg} ${precision.color} flex items-center space-x-2`}>
+              <div className={`w-2 h-2 rounded-full bg-current animate-pulse`} />
+              <span className="font-extrabold text-xs uppercase tracking-wider">{confidence}% Confidence</span>
+            </div>
+            <div className="px-3 py-1 bg-indigo-50 text-indigo-600 rounded-full text-[9px] font-black uppercase tracking-widest border border-indigo-100/50">
+              Engine: {modelType}
+            </div>
           </div>
         </div>
 

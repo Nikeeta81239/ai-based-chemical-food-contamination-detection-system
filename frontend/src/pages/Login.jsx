@@ -208,6 +208,7 @@ const Login = () => {
                 </label>
                 <button
                   type="button"
+                  onClick={() => navigate('/forgot-access')}
                   className="text-purple-400 hover:text-purple-300 text-sm transition-colors"
                 >
                   Forgot access code?

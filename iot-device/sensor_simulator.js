@@ -1,14 +1,19 @@
-const axios = require('axios');
+const http = require('http');
 
 /**
  * AI-Based Food Chemical Contamination Detection System
- * IoT SENSOR SIMULATOR (v1.0.0)
+ * IoT SENSOR SIMULATOR (v1.1.0) - ZERO DEPENDENCY VERSION
  * 
  * This script behaves like a real IoT device with multiple gas sensors.
  * It sends real-time data to the backend API for AI analysis.
+ * 
+ * NOTE: Rewritten to use native Node.js 'http' module to eliminate 'axios' dependency.
  */
 
 const API_URL = 'http://localhost:5000/api/sensors';
+const HOST = 'localhost';
+const PORT = 5000;
+const PATH = '/api/sensors';
 const INTERVAL_MS = 3000; // 3 seconds
 
 // Simulation Modes
@@ -36,6 +41,45 @@ const CONTAMINATED_MULTIPLIER = 8;
  */
 function getRandom(min, max) {
   return parseFloat((Math.random() * (max - min) + min).toFixed(2));
+}
+
+/**
+ * Helper to perform HTTP POST without dependencies
+ */
+function postData(data) {
+  return new Promise((resolve, reject) => {
+    const postData = JSON.stringify(data);
+    
+    const options = {
+      hostname: HOST,
+      port: PORT,
+      path: PATH,
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Content-Length': Buffer.byteLength(postData)
+      }
+    };
+
+    const req = http.request(options, (res) => {
+      let body = '';
+      res.on('data', (chunk) => body += chunk);
+      res.on('end', () => {
+        try {
+          resolve(JSON.parse(body));
+        } catch (e) {
+          resolve({ body });
+        }
+      });
+    });
+
+    req.on('error', (e) => {
+      reject(e);
+    });
+
+    req.write(postData);
+    req.end();
+  });
 }
 
 /**
@@ -71,8 +115,9 @@ async function generateAndSendReadings() {
     };
 
     try {
-      const response = await axios.post(API_URL, payload);
-      console.log(`✅ [${type}] Sent: ${val} ppm | Status: ${response.data.data.status}`);
+      const result = await postData(payload);
+      const status = result?.data?.status || 'Sent';
+      console.log(`✅ [${type}] Sent: ${val} ppm | Status: ${status}`);
     } catch (error) {
       console.error(`❌ [${type}] Error sending data: ${error.message}`);
     }
@@ -93,7 +138,7 @@ function cycleModes() {
 }
 
 // Start Simulator
-console.log('🚀 Starting IoT Sensor Simulator...');
+console.log('🚀 Starting IoT Sensor Simulator (Zero-Dependency v1.1.0)...');
 console.log(`📡 Target API: ${API_URL}`);
 console.log(`⏱️ Interval: ${INTERVAL_MS}ms`);
 

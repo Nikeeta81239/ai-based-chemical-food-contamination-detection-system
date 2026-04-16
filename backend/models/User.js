@@ -21,8 +21,8 @@ const userSchema = new mongoose.Schema({
   },
   role: {
     type: String,
-    enum: ['admin', 'inspector', 'viewer'],
-    default: 'inspector'
+    enum: ['lab_staff', 'rd_researcher', 'control_officer', 'management'],
+    default: 'lab_staff'
   },
   department: String,
   phone: String,
@@ -40,6 +40,10 @@ const userSchema = new mongoose.Schema({
     canViewReports: { type: Boolean, default: true },
     canManageUsers: { type: Boolean, default: false },
     canManageSystem: { type: Boolean, default: false }
+  },
+  accessCode: {
+    code: String,
+    expiresAt: Date
   }
 }, {
   timestamps: true
@@ -62,15 +66,23 @@ userSchema.pre('save', async function(next) {
 userSchema.pre('save', function(next) {
   if (this.isModified('role')) {
     switch (this.role) {
-      case 'admin':
+      case 'management':
         this.permissions = {
-          canAnalyze: true,
+          canAnalyze: false,
           canViewReports: true,
           canManageUsers: true,
           canManageSystem: true
         };
         break;
-      case 'inspector':
+      case 'control_officer':
+        this.permissions = {
+          canAnalyze: false,
+          canViewReports: true,
+          canManageUsers: false,
+          canManageSystem: false
+        };
+        break;
+      case 'rd_researcher':
         this.permissions = {
           canAnalyze: true,
           canViewReports: true,
@@ -78,10 +90,10 @@ userSchema.pre('save', function(next) {
           canManageSystem: false
         };
         break;
-      case 'viewer':
+      case 'lab_staff':
         this.permissions = {
           canAnalyze: false,
-          canViewReports: true,
+          canViewReports: false,
           canManageUsers: false,
           canManageSystem: false
         };
@@ -100,6 +112,38 @@ userSchema.methods.comparePassword = async function(candidatePassword) {
 userSchema.methods.updateLastLogin = function() {
   this.lastLogin = new Date();
   this.loginCount += 1;
+  return this.save();
+};
+
+// Method to generate and store OTP
+userSchema.methods.generateAccessCode = function() {
+  const code = Math.floor(100000 + Math.random() * 900000).toString();
+  const expiresAt = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes
+  
+  this.accessCode = {
+    code: code,
+    expiresAt: expiresAt
+  };
+  
+  return this.save();
+};
+
+// Method to verify OTP
+userSchema.methods.verifyAccessCode = function(code) {
+  if (!this.accessCode || !this.accessCode.code || !this.accessCode.expiresAt) {
+    return false;
+  }
+  
+  if (new Date() > this.accessCode.expiresAt) {
+    return false;
+  }
+  
+  return this.accessCode.code === code;
+};
+
+// Method to clear OTP
+userSchema.methods.clearAccessCode = function() {
+  this.accessCode = undefined;
   return this.save();
 };
 

@@ -3,6 +3,10 @@ const router = express.Router();
 const jwt = require('jsonwebtoken');
 const aiService = require('../services/aiService');
 const Sample = require('../models/Sample');
+<<<<<<< HEAD
+=======
+const Report = require('../models/Report');
+>>>>>>> 3b0b597 (initial commit)
 const User = require('../models/User');
 
 // Middleware to verify JWT token
@@ -81,7 +85,11 @@ router.post('/analyze', authenticateToken, requireAnalyzePermission, async (req,
 // New Real-Time AI Scan (Requested endpoint)
 router.post('/scan', authenticateToken, async (req, res) => {
   try {
+<<<<<<< HEAD
     const { text } = req.body;
+=======
+    const { text, foodType, location, sampleSource } = req.body;
+>>>>>>> 3b0b597 (initial commit)
 
     if (!text) {
       return res.status(400).json({
@@ -94,12 +102,92 @@ router.post('/scan', authenticateToken, async (req, res) => {
 
     const analysis = await aiService.analyzeFoodSampleText(text);
 
+<<<<<<< HEAD
+=======
+    // Map AI risk level to schema enums
+    const mappedRiskLevel = analysis.risk_level.toLowerCase() === 'safe' ? 'Low' : 
+                         (analysis.risk_level.toLowerCase() === 'moderate' ? 'Medium' : 'High');
+    
+    const mappedResult = analysis.risk_level.toLowerCase() === 'safe' ? 'Safe' : 'Contaminated';
+
+    // Save as a Sample (for Control Officer Dashboard)
+    try {
+      const newSample = new Sample({
+        foodItem: foodType || 'Unknown Food Item',
+        reportText: text,
+        department: location || 'General Distribution',
+        batchNumber: sampleSource || 'N/A',
+        submittedBy: req.user.userId,
+        status: 'Pending',
+        aiAnalysis: analysis,
+        detectedChemicals: (analysis.chemicals_detected || []).map(chem => ({
+          name: chem,
+          concentration: analysis.chemical_levels?.[chem.toLowerCase()] || 'Detected',
+          unit: 'ppm'
+        })),
+        riskLevel: mappedRiskLevel,
+        result: mappedResult,
+        analyzedBy: req.user.userId,
+        analysisDate: new Date()
+      });
+
+      await newSample.save();
+      console.log('✅ AI Scan Sample saved successfully');
+    } catch (sampleError) {
+      console.error('❌ Failed to save AI Scan Sample:', sampleError);
+      // We continue to try saving the report even if sample fails
+    }
+
+    // Save as a Report (for Analytics/Reports page)
+    try {
+      const newReport = new Report({
+        results: {
+          prediction: analysis.risk_level.toLowerCase() === 'safe' ? 'safe' : (analysis.risk_level.toLowerCase() === 'moderate' ? 'moderate' : 'dangerous'),
+          confidence: analysis.score || 90,
+          safetyScore: analysis.score || (analysis.can_eat ? 95 : 25),
+          contaminationType: analysis.chemicals_detected?.join(', ') || 'None',
+          explanation: analysis.explanation
+        },
+        recommendations: analysis.can_eat ? ['Safe to consume'] : ['Harmful, avoid consumption'],
+        sampleInfo: {
+          foodType: foodType || 'Unknown',
+          sampleSource: sampleSource || 'AI Scan',
+          location: location || 'Field'
+        },
+        sensorData: analysis.chemical_levels || {},
+        analysisMetadata: {
+          modelType: 'Gemini 1.5 Flash',
+          modelVersion: 'Live'
+        },
+        aiAnalyzed: true,
+        riskLevel: mappedRiskLevel,
+        detectedChemicals: (analysis.chemicals_detected || []).map(chem => ({ name: chem })),
+        reportText: text,
+        inspector: {
+          name: req.user.name || 'AI Auditor',
+          email: req.user.email
+        }
+      });
+
+      await newReport.save();
+      console.log('✅ AI Scan Report saved successfully');
+    } catch (reportError) {
+      console.error('❌ Failed to save AI Scan Report:', reportError);
+    }
+
+>>>>>>> 3b0b597 (initial commit)
     // Format response to strictly match the requested structure
     res.json({
       success: true,
       chemicals: analysis.chemicals_detected,
       risk_level: analysis.risk_level.toLowerCase(),
+<<<<<<< HEAD
       score: analysis.result === 'Safe' ? (90 + Math.random() * 10).toFixed(0) : (Math.random() * 30).toFixed(0),
+=======
+      score: analysis.score || (analysis.result === 'Safe' ? (90 + Math.random() * 10).toFixed(0) : (Math.random() * 30).toFixed(0)),
+      chemical_levels: analysis.chemical_levels,
+      can_eat: analysis.can_eat,
+>>>>>>> 3b0b597 (initial commit)
       explanation: analysis.explanation || `AI analysis completed for ${text.substring(0, 20)}...`
     });
 

@@ -2,17 +2,35 @@ import React, { useState, useEffect } from 'react';
 import { Activity, AlertTriangle, CheckCircle, TrendingUp, TrendingDown } from 'lucide-react';
 
 const SensorCard = ({ sensor, name, unit, icon: Icon, animated = false }) => {
-  const [currentValue, setCurrentValue] = useState(sensor?.value || 0);
+  const [displayValue, setDisplayValue] = useState(sensor?.value || 0);
   const [status, setStatus] = useState(sensor?.status || 'normal');
   const [trend, setTrend] = useState('stable');
+  const [prevValue, setPrevValue] = useState(0);
 
+  // Sync display value and status from parent prop when NOT animated
+  useEffect(() => {
+    if (!animated && sensor) {
+      setDisplayValue(sensor.value);
+      setStatus(sensor.status || 'normal');
+      // Determine trend based on value change
+      const newVal = Number(sensor.value);
+      const oldVal = Number(prevValue);
+      if (newVal > oldVal + 1) setTrend('up');
+      else if (newVal < oldVal - 1) setTrend('down');
+      else setTrend('stable');
+      setPrevValue(sensor.value);
+    }
+  }, [sensor?.value, sensor?.status, animated]);
+
+  // Only run fluctuation animation when animated=true (sensor simulation mode)
   useEffect(() => {
     if (animated && sensor) {
       const interval = setInterval(() => {
         // Simulate real-time sensor data updates
         const variation = (Math.random() - 0.5) * 10;
-        const newValue = Math.max(0, sensor.value + variation);
-        setCurrentValue(newValue.toFixed(1));
+        const baseValue = Number(sensor.value) || 0;
+        const newValue = Math.max(0, baseValue + variation);
+        setDisplayValue(newValue.toFixed(1));
 
         // Update status based on thresholds
         if (name === 'Ammonia') {
@@ -41,7 +59,7 @@ const SensorCard = ({ sensor, name, unit, icon: Icon, animated = false }) => {
 
       return () => clearInterval(interval);
     }
-  }, [animated, sensor, name]);
+  }, [animated, sensor?.value, name]);
 
   const getStatusClasses = () => {
     switch (status) {
@@ -76,10 +94,23 @@ const SensorCard = ({ sensor, name, unit, icon: Icon, animated = false }) => {
     }
   };
 
+  const getStatusBarWidth = () => {
+    const val = Number(displayValue);
+    // Calculate a proportional bar width based on value and type
+    let maxVal = 100;
+    if (name === 'Methane') maxVal = 300;
+    else if (name === 'Ammonia') maxVal = 100;
+    else if (name === 'Ethanol') maxVal = 80;
+    else if (name === 'Hydrogen Sulfide') maxVal = 20;
+    
+    const percentage = Math.min((val / maxVal) * 100, 100);
+    return `${Math.max(percentage, 5)}%`;
+  };
+
   return (
     <div className={`relative p-7 rounded-3xl border transition-all duration-300 hover:shadow-xl hover:-translate-y-1 bg-white ${getStatusClasses()}`}>
       {/* Subtle pulse for non-normal states */}
-      {animated && status !== 'normal' && (
+      {status !== 'normal' && (
         <div className={`absolute inset-0 rounded-3xl animate-pulse opacity-20 ${status === 'danger' ? 'bg-rose-400' : 'bg-amber-400'
           }`} />
       )}
@@ -101,14 +132,14 @@ const SensorCard = ({ sensor, name, unit, icon: Icon, animated = false }) => {
         {/* Value Display */}
         <div className="mb-5 flex items-baseline space-x-1.5">
           <div className="text-4xl font-black text-slate-900 tracking-tighter">
-            {currentValue}
+            {displayValue}
           </div>
           <div className="text-sm font-black uppercase text-slate-400 tracking-widest">
             {unit}
           </div>
         </div>
 
-        {/* Status Bar Container */}
+        {/* Status Bar Container - now dynamic based on actual value */}
         <div className="mb-5">
           <div className="w-full bg-slate-200/50 rounded-full h-2.5 overflow-hidden border border-slate-100/50">
             <div
@@ -117,8 +148,7 @@ const SensorCard = ({ sensor, name, unit, icon: Icon, animated = false }) => {
                     'bg-gradient-to-r from-emerald-400 to-teal-500'
                 }`}
               style={{
-                width: status === 'danger' ? '88%' :
-                  status === 'warning' ? '62%' : '34%'
+                width: getStatusBarWidth()
               }}
             />
           </div>

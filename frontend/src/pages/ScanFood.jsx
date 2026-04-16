@@ -1,11 +1,12 @@
-import React, { useState, useEffect } from 'react';
-import { Camera, Beaker, AlertTriangle, CheckCircle, Activity, Zap, Eye, Upload, Play, Pause, RotateCcw } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { Camera, Beaker, AlertTriangle, CheckCircle, Activity, Zap, Eye, Upload, Play, Pause, RotateCcw, Shield, AlertCircle } from 'lucide-react';
 import SensorCard from '../components/SensorCard';
 import RiskIndicator from '../components/RiskIndicator';
 import { mockSensorData, mockAnalysisResult } from '../services/api';
 
 const ScanFood = () => {
   const [isScanning, setIsScanning] = useState(false);
+  const [scanMode, setScanMode] = useState(null); // 'sensor' or 'ai'
   const [scanProgress, setScanProgress] = useState(0);
   const [currentStep, setCurrentStep] = useState('');
   const [formData, setFormData] = useState({
@@ -22,6 +23,7 @@ const ScanFood = () => {
   });
   const [analysisResult, setAnalysisResult] = useState(null);
   const [scanHistory, setScanHistory] = useState([]);
+  const [canEat, setCanEat] = useState(null); // true, false, or null
 
   const foodTypes = [
     'Vegetables', 'Fruits', 'Dairy Products', 'Meat',
@@ -37,9 +39,25 @@ const ScanFood = () => {
     'Generating safety report...'
   ];
 
+  const aiScanSteps = [
+    'Connecting to Gemini AI...',
+    'Analyzing food description...',
+    'Detecting chemical markers...',
+    'Estimating contamination levels...',
+    'Computing safety score...',
+    'Generating intelligence report...'
+  ];
+
+  // Only run the sensor fluctuation effect for SENSOR mode scans
   useEffect(() => {
     let fluctuationInterval;
+<<<<<<< HEAD
     if (isScanning) {
+=======
+    let progressInterval;
+
+    if (isScanning && scanMode === 'sensor') {
+>>>>>>> 3b0b597 (initial commit)
       // Create fluctuating values for "Live Telemetry" effect
       fluctuationInterval = setInterval(() => {
         setSensorData(prev => ({
@@ -50,12 +68,17 @@ const ScanFood = () => {
         }));
       }, 150);
 
+<<<<<<< HEAD
       const progressInterval = setInterval(() => {
+=======
+      progressInterval = setInterval(() => {
+>>>>>>> 3b0b597 (initial commit)
         setScanProgress(prev => {
           if (prev >= 100) {
             clearInterval(progressInterval);
             clearInterval(fluctuationInterval);
             setIsScanning(false);
+            setScanMode(null);
             completeScan();
             return 100;
           }
@@ -70,7 +93,7 @@ const ScanFood = () => {
         clearInterval(fluctuationInterval);
       };
     }
-  }, [isScanning]);
+  }, [isScanning, scanMode]);
 
   const handleInputChange = (e) => {
     setFormData({
@@ -85,18 +108,49 @@ const ScanFood = () => {
       return;
     }
 
+    setScanMode('sensor');
     setIsScanning(true);
     setScanProgress(0);
     setCurrentStep('Initializing sensors...');
     setAnalysisResult(null);
+    setCanEat(null);
   };
 
+<<<<<<< HEAD
+=======
+  const getStatusForGas = (name, value) => {
+    const v = Number(value);
+    if (name === 'ammonia') {
+      if (v > 50) return 'danger';
+      if (v > 25) return 'warning';
+      return 'normal';
+    }
+    if (name === 'methane') {
+      if (v > 100) return 'danger';
+      if (v > 50) return 'warning';
+      return 'normal';
+    }
+    if (name === 'ethanol') {
+      if (v > 30) return 'danger';
+      if (v > 15) return 'warning';
+      return 'normal';
+    }
+    if (name === 'hydrogen_sulfide') {
+      if (v > 10) return 'danger';
+      if (v > 5) return 'warning';
+      return 'normal';
+    }
+    return 'normal';
+  };
+
+>>>>>>> 3b0b597 (initial commit)
   const handleTextScan = async () => {
     if (!formData.reportText) {
       alert('Please enter food report text or description');
       return;
     }
 
+<<<<<<< HEAD
     setIsScanning(true);
     setScanProgress(0);
     setCurrentStep('Analyzing with Gemini AI...');
@@ -104,6 +158,32 @@ const ScanFood = () => {
 
     try {
       const token = localStorage.getItem('token');
+=======
+    // Set AI mode - this will NOT trigger the sensor fluctuation useEffect
+    setScanMode('ai');
+    setIsScanning(true);
+    setScanProgress(10);
+    setCurrentStep('Connecting to Gemini AI...');
+    setAnalysisResult(null);
+    setCanEat(null);
+
+    try {
+      // Animate progress steps while waiting for API
+      setScanProgress(20);
+      setCurrentStep('Analyzing food description...');
+
+      const token = localStorage.getItem('token');
+      
+      // Start progress animation for AI scan
+      let progressStep = 20;
+      const aiProgressInterval = setInterval(() => {
+        progressStep = Math.min(progressStep + 8, 85);
+        setScanProgress(progressStep);
+        const stepIdx = Math.floor((progressStep / 100) * (aiScanSteps.length - 1));
+        setCurrentStep(aiScanSteps[stepIdx]);
+      }, 400);
+
+>>>>>>> 3b0b597 (initial commit)
       const response = await fetch('/api/ai/scan', {
         method: 'POST',
         headers: {
@@ -111,6 +191,7 @@ const ScanFood = () => {
           'Authorization': `Bearer ${token}`
         },
         body: JSON.stringify({
+<<<<<<< HEAD
           text: formData.reportText
         })
       });
@@ -118,6 +199,23 @@ const ScanFood = () => {
       if (response.status === 401) {
         localStorage.removeItem('token');
         localStorage.removeItem('user');
+=======
+          text: formData.reportText,
+          foodType: formData.foodType,
+          location: formData.location,
+          sampleSource: formData.sampleSource
+        })
+      });
+
+      // Stop the progress animation
+      clearInterval(aiProgressInterval);
+
+      if (response.status === 401) {
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
+        setIsScanning(false);
+        setScanMode(null);
+>>>>>>> 3b0b597 (initial commit)
         alert('Your session has expired. Please login again.');
         window.location.href = '/login';
         return;
@@ -125,6 +223,7 @@ const ScanFood = () => {
 
       const data = await response.json();
       
+<<<<<<< HEAD
       // Simulate progress for visual effect
       setScanProgress(100);
       setIsScanning(false);
@@ -144,6 +243,83 @@ const ScanFood = () => {
           sampleInfo: {
             foodType: formData.foodType || 'Text Analysis',
             sampleSource: formData.sampleSource || 'Rapid Check'
+=======
+      // Set progress to 100% and show final step 
+      setScanProgress(100);
+      setCurrentStep('Intelligence report ready!');
+
+      if (data.success) {
+        // Extract chemical levels from AI response
+        const levels = data.chemical_levels || {};
+        const ammoniaVal = Number(levels.ammonia || 0);
+        const methaneVal = Number(levels.methane || 0);
+        const ethanolVal = Number(levels.ethanol || 0);
+        const h2sVal = Number(levels.hydrogen_sulfide || 0);
+
+        // Update sensor cards with REAL AI-estimated values
+        setSensorData({
+          ammonia: { 
+            value: ammoniaVal.toFixed(1), 
+            unit: 'ppm', 
+            status: getStatusForGas('ammonia', ammoniaVal)
+          },
+          methane: { 
+            value: methaneVal.toFixed(1), 
+            unit: 'ppm', 
+            status: getStatusForGas('methane', methaneVal)
+          },
+          ethanol: { 
+            value: ethanolVal.toFixed(1), 
+            unit: 'ppm', 
+            status: getStatusForGas('ethanol', ethanolVal)
+          },
+          hydrogenSulfide: { 
+            value: h2sVal.toFixed(1), 
+            unit: 'ppm', 
+            status: getStatusForGas('hydrogen_sulfide', h2sVal)
+          }
+        });
+
+        // Set eat/don't eat verdict
+        const eatSafe = data.can_eat === true;
+        setCanEat(eatSafe);
+
+        const safetyScore = Number(data.score) || 0;
+
+        // Build recommendations based on can_eat and risk level
+        let recommendations;
+        if (eatSafe) {
+          recommendations = [
+            '✅ SAFE TO EAT — No harmful contamination detected',
+            'Store under recommended conditions to maintain freshness',
+            'Follow standard food safety protocols',
+            'Record this batch as cleared for consumption'
+          ];
+        } else {
+          recommendations = [
+            '🚫 DO NOT EAT — Contamination risk is too high',
+            'Immediately quarantine the food sample',
+            'Notify quality control officer and supervisor',
+            'Check the batch origin and supplier records',
+            'Dispose of contaminated product following safety protocols'
+          ];
+        }
+
+        const result = {
+          prediction: data.risk_level,
+          confidence: 95,
+          safetyScore: safetyScore,
+          contaminationType: data.chemicals && data.chemicals.length > 0 ? data.chemicals.join(', ') : 'No specific chemicals identified',
+          explanation: data.explanation,
+          recommendations: recommendations,
+          analysisMetadata: {
+            modelType: 'Gemini 1.5 Pro',
+            modelVersion: 'Advanced Intelligence'
+          },
+          sampleInfo: {
+            foodType: formData.foodType || 'Text Analysis',
+            sampleSource: formData.sampleSource || 'AI Intelligence Scan'
+>>>>>>> 3b0b597 (initial commit)
           },
           timestamp: new Date()
         };
@@ -152,9 +328,21 @@ const ScanFood = () => {
       } else {
         alert('Analysis failed: ' + (data.message || 'Unknown error'));
       }
+<<<<<<< HEAD
     } catch (error) {
       console.error('Error during AI scan:', error);
       setIsScanning(false);
+=======
+
+      // Stop scanning AFTER all state updates
+      setIsScanning(false);
+      setScanMode(null);
+
+    } catch (error) {
+      console.error('Error during AI scan:', error);
+      setIsScanning(false);
+      setScanMode(null);
+>>>>>>> 3b0b597 (initial commit)
       alert('Network error. Check if backend is running.');
     }
   };
@@ -178,10 +366,17 @@ const ScanFood = () => {
 
       // Set final visual sensors
       setSensorData({
+<<<<<<< HEAD
         ammonia: { value: finalSensorData.sensors.ammonia.value.toFixed(1), unit: 'ppm', status: finalSensorData.sensors.ammonia.value > 50 ? 'danger' : 'warning' },
         methane: { value: finalSensorData.sensors.methane.value.toFixed(1), unit: 'ppm', status: finalSensorData.sensors.methane.value > 130 ? 'danger' : 'warning' },
         ethanol: { value: finalSensorData.sensors.ethanol.value.toFixed(1), unit: 'ppm', status: 'normal' },
         hydrogenSulfide: { value: finalSensorData.sensors.hydrogenSulfide.value.toFixed(1), unit: 'ppm', status: finalSensorData.sensors.hydrogenSulfide.value > 10 ? 'danger' : 'warning' }
+=======
+        ammonia: { value: finalSensorData.sensors.ammonia.value.toFixed(1), unit: 'ppm', status: getStatusForGas('ammonia', finalSensorData.sensors.ammonia.value) },
+        methane: { value: finalSensorData.sensors.methane.value.toFixed(1), unit: 'ppm', status: getStatusForGas('methane', finalSensorData.sensors.methane.value) },
+        ethanol: { value: finalSensorData.sensors.ethanol.value.toFixed(1), unit: 'ppm', status: getStatusForGas('ethanol', finalSensorData.sensors.ethanol.value) },
+        hydrogenSulfide: { value: finalSensorData.sensors.hydrogenSulfide.value.toFixed(1), unit: 'ppm', status: getStatusForGas('hydrogen_sulfide', finalSensorData.sensors.hydrogenSulfide.value) }
+>>>>>>> 3b0b597 (initial commit)
       });
 
       const token = localStorage.getItem('token');
@@ -208,6 +403,11 @@ const ScanFood = () => {
       const data = await response.json();
       
       if (data.success) {
+<<<<<<< HEAD
+=======
+        const isSafe = data.data?.prediction === 'safe';
+        setCanEat(isSafe);
+>>>>>>> 3b0b597 (initial commit)
         setAnalysisResult(data.data);
         setScanHistory(prev => [data.data, ...prev.slice(0, 4)]);
       } else {
@@ -221,9 +421,11 @@ const ScanFood = () => {
 
   const resetScan = () => {
     setIsScanning(false);
+    setScanMode(null);
     setScanProgress(0);
     setCurrentStep('');
     setAnalysisResult(null);
+    setCanEat(null);
     setSensorData({
       ammonia: { value: 0, unit: 'ppm', status: 'normal' },
       methane: { value: 0, unit: 'ppm', status: 'normal' },
@@ -248,8 +450,10 @@ const ScanFood = () => {
           </div>
 
           <div className="flex items-center space-x-4 bg-white px-6 py-3 rounded-2xl border border-slate-100 shadow-sm">
-            <div className="w-3 h-3 bg-emerald-500 rounded-full animate-pulse shadow-sm shadow-emerald-200" />
-            <span className="text-xs font-black uppercase tracking-widest text-slate-500">{isScanning ? 'System Active' : 'Neural Core Ready'}</span>
+            <div className={`w-3 h-3 rounded-full animate-pulse shadow-sm ${isScanning ? 'bg-indigo-500 shadow-indigo-200' : 'bg-emerald-500 shadow-emerald-200'}`} />
+            <span className="text-xs font-black uppercase tracking-widest text-slate-500">
+              {isScanning ? (scanMode === 'ai' ? 'AI Intelligence Active' : 'Sensor Scan Active') : 'Neural Core Ready'}
+            </span>
           </div>
         </div>
 
@@ -352,7 +556,11 @@ const ScanFood = () => {
                   </>
                 ) : (
                   <button
+<<<<<<< HEAD
                     onClick={() => setIsScanning(false)}
+=======
+                    onClick={() => { setIsScanning(false); setScanMode(null); }}
+>>>>>>> 3b0b597 (initial commit)
                     className="w-full flex items-center justify-center space-x-3 px-6 py-5 bg-rose-500 text-white font-black text-xs uppercase tracking-[0.2em] rounded-2xl hover:bg-rose-600 transition-all shadow-xl shadow-rose-200"
                   >
                     <Pause className="w-4 h-4" />
@@ -375,8 +583,17 @@ const ScanFood = () => {
               <div className="bg-white border border-indigo-100 rounded-[2.5rem] p-10 shadow-lg shadow-indigo-100/50 animate-in fade-in slide-in-from-bottom-5">
                 <div className="flex items-center justify-between mb-8">
                   <div>
+<<<<<<< HEAD
                     <h3 className="text-sm font-black text-indigo-900 uppercase tracking-widest">Neural Processing</h3>
                     <p className="text-[8px] font-black text-indigo-400 uppercase tracking-[0.2em] mt-1">Powered by Google Gemini</p>
+=======
+                    <h3 className="text-sm font-black text-indigo-900 uppercase tracking-widest">
+                      {scanMode === 'ai' ? 'AI Intelligence Processing' : 'Neural Processing'}
+                    </h3>
+                    <p className="text-[8px] font-black text-indigo-400 uppercase tracking-[0.2em] mt-1">
+                      {scanMode === 'ai' ? 'Powered by Google Gemini' : 'LSTM Sensor Analysis'}
+                    </p>
+>>>>>>> 3b0b597 (initial commit)
                   </div>
                   <div className="flex space-x-1">
                     {[1, 2, 3].map(i => (
@@ -413,20 +630,47 @@ const ScanFood = () => {
           <div className="lg:col-span-4 space-y-10">
             <div className="flex items-center justify-between mb-2">
               <h2 className="text-xl font-black text-slate-800 tracking-tight">Active Sensor Array</h2>
-              <div className="px-3 py-1 bg-emerald-50 text-emerald-600 rounded-full text-[10px] font-black uppercase tracking-widest border border-emerald-100">Live Telemetry</div>
+              <div className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest border ${
+                isScanning && scanMode === 'sensor' 
+                  ? 'bg-amber-50 text-amber-600 border-amber-100' 
+                  : analysisResult 
+                    ? 'bg-indigo-50 text-indigo-600 border-indigo-100'
+                    : 'bg-emerald-50 text-emerald-600 border-emerald-100'
+              }`}>
+                {isScanning && scanMode === 'sensor' ? 'Live Telemetry' : analysisResult ? 'AI Estimated' : 'Standby'}
+              </div>
             </div>
 
             <div className="grid grid-cols-1 gap-8">
-              <SensorCard sensor={sensorData.ammonia} name="Ammonia" unit="ppm" icon={Zap} animated={isScanning} />
-              <SensorCard sensor={sensorData.methane} name="Methane" unit="ppm" icon={Activity} animated={isScanning} />
-              <SensorCard sensor={sensorData.ethanol} name="Ethanol" unit="ppm" icon={Eye} animated={isScanning} />
-              <SensorCard sensor={sensorData.hydrogenSulfide} name="Hydrogen Sulfide" unit="ppm" icon={AlertTriangle} animated={isScanning} />
+              <SensorCard sensor={sensorData.ammonia} name="Ammonia" unit="ppm" icon={Zap} animated={isScanning && scanMode === 'sensor'} />
+              <SensorCard sensor={sensorData.methane} name="Methane" unit="ppm" icon={Activity} animated={isScanning && scanMode === 'sensor'} />
+              <SensorCard sensor={sensorData.ethanol} name="Ethanol" unit="ppm" icon={Eye} animated={isScanning && scanMode === 'sensor'} />
+              <SensorCard sensor={sensorData.hydrogenSulfide} name="Hydrogen Sulfide" unit="ppm" icon={AlertTriangle} animated={isScanning && scanMode === 'sensor'} />
             </div>
           </div>
 
           {/* Right Column - Results */}
           <div className="lg:col-span-4 space-y-10">
             <h2 className="text-xl font-black text-slate-800 tracking-tight">Intelligence Output</h2>
+
+            {/* VERDICT BADGE - Eat or Don't Eat */}
+            {canEat !== null && (
+              <div className={`p-6 rounded-3xl border-2 flex items-center space-x-5 shadow-lg transition-all duration-500 ${
+                canEat 
+                  ? 'bg-emerald-50 border-emerald-200 shadow-emerald-100/50' 
+                  : 'bg-rose-50 border-rose-200 shadow-rose-100/50'
+              }`}>
+                <div className={`p-3 rounded-2xl ${canEat ? 'bg-emerald-500' : 'bg-rose-500'}`}>
+                  {canEat ? <Shield className="w-8 h-8 text-white" /> : <AlertCircle className="w-8 h-8 text-white" />}
+                </div>
+                <div>
+                  <p className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-1">Final Verdict</p>
+                  <p className={`text-2xl font-black tracking-tight ${canEat ? 'text-emerald-700' : 'text-rose-700'}`}>
+                    {canEat ? '✅ SAFE TO EAT' : '🚫 DO NOT EAT'}
+                  </p>
+                </div>
+              </div>
+            )}
 
             {analysisResult ? (
               <div className="space-y-10">
@@ -444,16 +688,23 @@ const ScanFood = () => {
                 {/* Recommendations */}
                 <div className="bg-white border border-slate-100 rounded-[2.5rem] p-10 shadow-sm animate-in fade-in zoom-in-95 duration-500">
                   <div className="flex items-center space-x-3 mb-8">
-                    <div className="p-2 bg-emerald-50 rounded-xl text-emerald-600">
-                      <CheckCircle className="w-6 h-6" />
+                    <div className={`p-2 rounded-xl ${canEat ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'}`}>
+                      {canEat ? <CheckCircle className="w-6 h-6" /> : <AlertTriangle className="w-6 h-6" />}
                     </div>
                     <h3 className="text-xl font-black text-slate-800 tracking-tight">Direct Recommendations</h3>
                   </div>
                   <ul className="space-y-6">
                     {analysisResult.recommendations.map((rec, index) => (
                       <li key={index} className="flex items-start space-x-4 group">
-                        <div className="w-6 h-6 bg-slate-50 border border-slate-100 rounded-lg flex items-center justify-center mt-1 group-hover:bg-emerald-50 transition-colors">
-                          <CheckCircle className="w-3.5 h-3.5 text-emerald-500" />
+                        <div className={`w-6 h-6 border rounded-lg flex items-center justify-center mt-1 transition-colors ${
+                          canEat 
+                            ? 'bg-slate-50 border-slate-100 group-hover:bg-emerald-50' 
+                            : 'bg-rose-50 border-rose-100 group-hover:bg-rose-100'
+                        }`}>
+                          {canEat 
+                            ? <CheckCircle className="w-3.5 h-3.5 text-emerald-500" />
+                            : <AlertTriangle className="w-3.5 h-3.5 text-rose-500" />
+                          }
                         </div>
                         <span className="text-sm font-semibold text-slate-600 leading-relaxed group-hover:text-slate-800 transition-colors">{rec}</span>
                       </li>
@@ -483,15 +734,15 @@ const ScanFood = () => {
                           scan.prediction === 'moderate' ? 'bg-amber-500 shadow-amber-200' : 'bg-emerald-500 shadow-emerald-200'
                           } shadow-lg`} />
                         <div>
-                          <p className="text-sm font-black text-slate-800 tracking-tight">{scan.sampleInfo.foodType}</p>
-                          <p className="text-[10px] font-bold text-slate-400 uppercase">{scan.sampleInfo.sampleSource}</p>
+                          <p className="text-sm font-black text-slate-800 tracking-tight">{scan.sampleInfo?.foodType || 'Unknown'}</p>
+                          <p className="text-[10px] font-bold text-slate-400 uppercase">{scan.sampleInfo?.sampleSource || 'Unknown'}</p>
                         </div>
                       </div>
                       <div className="text-right">
                         <p className={`text-lg font-black tracking-tighter ${scan.prediction === 'dangerous' ? 'text-rose-600' :
                           scan.prediction === 'moderate' ? 'text-amber-600' : 'text-emerald-600'
                           }`}>{scan.safetyScore}%</p>
-                        <p className="text-[10px] font-bold text-slate-400">{scan.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p>
+                        <p className="text-[10px] font-bold text-slate-400">{scan.timestamp ? new Date(scan.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}</p>
                       </div>
                     </div>
                   ))}

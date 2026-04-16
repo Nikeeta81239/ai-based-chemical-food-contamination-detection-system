@@ -1,6 +1,7 @@
 const aiService = require('../services/aiService');
 const SensorData = require('../models/SensorData');
 const Report = require('../models/Report');
+const Sample = require('../models/Sample');
 
 class PredictionController {
   // Initialize AI service on server start
@@ -52,7 +53,7 @@ class PredictionController {
       const analysisResult = await aiService.analyzeFoodSample(sampleInfo);
 
       // Save analysis result to database
-      const savedReport = await this.saveAnalysisReport(analysisResult, sampleInfo);
+      const savedReport = await this.saveAnalysisReport(analysisResult, sampleInfo, req.user.id);
 
       console.log('✅ Analysis completed:', {
         prediction: analysisResult.prediction,
@@ -234,14 +235,16 @@ class PredictionController {
   }
 
   // Save analysis report to database
-  async saveAnalysisReport(analysisResult, sampleInfo) {
+  async saveAnalysisReport(analysisResult, sampleInfo, userId = null) {
     try {
       const report = new Report({
-        prediction: analysisResult.prediction,
-        confidence: analysisResult.confidence,
-        safetyScore: analysisResult.safetyScore,
-        contaminationType: analysisResult.contaminationType,
-        explanation: analysisResult.explanation,
+        results: {
+          prediction: analysisResult.prediction,
+          confidence: analysisResult.confidence,
+          safetyScore: analysisResult.safetyScore,
+          contaminationType: analysisResult.contaminationType,
+          explanation: analysisResult.explanation
+        },
         recommendations: analysisResult.recommendations,
         sampleInfo: {
           ...sampleInfo,
@@ -254,6 +257,29 @@ class PredictionController {
 
       const savedReport = await report.save();
       console.log('📋 Analysis report saved to database');
+
+      // Also create a Sample entry for the Control Officer Dashboard
+      const sample = new Sample({
+        foodItem: sampleInfo.foodType || 'Sensor Sample',
+        reportText: sampleInfo.reportText || `Sensor scan for ${sampleInfo.foodType}`,
+        department: sampleInfo.location || 'Sensor Test Lab',
+        batchNumber: sampleInfo.sampleSource || 'N/A',
+        submittedBy: userId,
+        analyzedBy: userId,
+        status: 'Pending',
+        aiAnalysis: {
+          result: analysisResult.prediction === 'safe' ? 'Safe' : (analysisResult.prediction === 'moderate' ? 'Moderate' : 'Dangerous'),
+          risk_level: analysisResult.prediction === 'safe' ? 'Low' : (analysisResult.prediction === 'moderate' ? 'Medium' : 'High'),
+          confidence: analysisResult.confidence / 100,
+          chemicals_detected: analysisResult.contaminationType ? analysisResult.contaminationType.split(', ') : []
+        },
+        riskLevel: analysisResult.prediction === 'safe' ? 'Low' : (analysisResult.prediction === 'moderate' ? 'Medium' : 'High'),
+        result: analysisResult.prediction === 'safe' ? 'Safe' : 'Contaminated',
+        analysisDate: new Date()
+      });
+
+      await sample.save();
+      console.log('📦 Sample record created for dashboard');
       
       return savedReport;
       

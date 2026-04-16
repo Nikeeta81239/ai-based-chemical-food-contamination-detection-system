@@ -44,11 +44,19 @@ const Reports = () => {
           confidence: report.confidence,
           timestamp: new Date(report.timestamp),
           inspector: report.inspector,
+<<<<<<< HEAD
           aiAnalyzed: report.aiAnalyzed || false,
           analysisTime: report.analysisTime,
           detectedChemicals: report.detectedChemicals || [],
           riskLevel: report.riskLevel,
           reportText: report.reportText || 'Sample report text for analysis'
+=======
+          aiAnalyzed: report.aiAnalyzed,
+          analysisTime: report.analysisTime,
+          detectedChemicals: report.detectedChemicals || [],
+          riskLevel: report.riskLevel,
+          reportText: report.reportText
+>>>>>>> 3b0b597 (initial commit)
         }));
         setReports(transformedReports);
         setFilteredReports(transformedReports);
@@ -244,6 +252,32 @@ const Reports = () => {
     return 'text-rose-600';
   };
 
+  // Calculate chart data from reports
+  const getBarChartData = () => {
+    const categories = ['Vegetables', 'Fruits', 'Dairy Products', 'Meat', 'Seafood'];
+    return categories.map(cat => {
+      const catReports = reports.filter(r => r.foodType === cat);
+      const contaminationCount = catReports.filter(r => r.prediction !== 'safe').length;
+      return {
+        foodType: cat,
+        contamination: contaminationCount,
+        samples: catReports.length
+      };
+    });
+  };
+
+  const getPieChartData = () => {
+    const safe = reports.filter(r => r.prediction === 'safe').length;
+    const moderate = reports.filter(r => r.prediction === 'moderate').length;
+    const dangerous = reports.filter(r => r.prediction === 'dangerous').length;
+    
+    return [
+      { name: 'Safe', value: safe, color: '#10b981' },
+      { name: 'Moderate', value: moderate, color: '#f59e0b' },
+      { name: 'Hazardous', value: dangerous, color: '#ef4444' }
+    ];
+  };
+
   return (
     <div className="min-h-screen bg-slate-50">
       {/* Main Content */}
@@ -407,6 +441,7 @@ const Reports = () => {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 mb-12">
           <Charts
             type="bar"
+            data={getBarChartData()}
             title="Intelligence Distribution by Category"
             height={320}
             animated={true}
@@ -414,6 +449,7 @@ const Reports = () => {
           />
           <Charts
             type="pie"
+            data={getPieChartData()}
             title="Global Safety Integrity Ratio"
             height={320}
             animated={true}

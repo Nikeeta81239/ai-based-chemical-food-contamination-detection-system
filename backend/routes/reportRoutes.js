@@ -31,7 +31,12 @@ router.get('/', async (req, res) => {
       safetyScore: report.results.confidence,
       confidence: report.results.confidence,
       timestamp: report.generatedAt,
-      inspector: report.inspector.name
+      inspector: report.inspector.name,
+      aiAnalyzed: report.aiAnalyzed || false,
+      analysisTime: report.analysisTime,
+      detectedChemicals: report.detectedChemicals || [],
+      riskLevel: report.riskLevel,
+      reportText: report.reportText
     }));
 
     res.json({
@@ -200,7 +205,7 @@ async function generatePDFReport(reports) {
       reports.forEach((report, index) => {
         if (index > 0) doc.addPage();
         
-        doc.fontSize(16).text(`Report ID: ${report.reportId}`);
+        doc.fontSize(16).text(`Report ID: ${report.reportId}`, { color: '#4f46e5' });
         doc.fontSize(12).text(`Food Type: ${report.sampleInfo.foodType}`);
         doc.text(`Sample Source: ${report.sampleInfo.sampleSource}`);
         doc.text(`Location: ${report.sampleInfo.location}`);
@@ -208,12 +213,20 @@ async function generatePDFReport(reports) {
         doc.text(`Inspector: ${report.inspector.name}`);
         doc.moveDown();
         
-        doc.fontSize(14).text('Analysis Results:');
+        doc.fontSize(14).text('Standard Analysis:');
         doc.fontSize(12).text(`Prediction: ${report.results.prediction}`);
         doc.text(`Confidence: ${report.results.confidence}%`);
         doc.text(`Safety Score: ${report.results.safetyScore}%`);
         doc.text(`Contamination Type: ${report.results.contaminationType || 'None'}`);
         doc.moveDown();
+
+        if (report.aiAnalyzed) {
+          doc.fontSize(14).text('Intelligence AI Analysis (Gemini):', { color: '#8b5cf6' });
+          doc.fontSize(12).text(`AI Risk Level: ${report.riskLevel}`);
+          doc.text(`AI Confidence: ${report.aiAnalysis?.confidence ? (report.aiAnalysis.confidence * 100).toFixed(1) : 'N/A'}%`);
+          doc.text(`Detected Chemicals: ${report.detectedChemicals.map(c => c.name).join(', ') || 'None'}`);
+          doc.moveDown();
+        }
         
         doc.fontSize(14).text('Sensor Values:');
         Object.entries(report.sensorValues).forEach(([sensor, value]) => {
@@ -221,9 +234,9 @@ async function generatePDFReport(reports) {
         });
         doc.moveDown();
         
-        if (report.results.explanation) {
-          doc.fontSize(14).text('Explanation:');
-          doc.fontSize(12).text(report.results.explanation, { width: 500 });
+        if (report.results.explanation || report.reportText) {
+          doc.fontSize(14).text('Analysis Explanation:');
+          doc.fontSize(12).text(report.results.explanation || report.reportText, { width: 500 });
         }
       });
 
@@ -238,6 +251,10 @@ async function generatePDFReport(reports) {
 async function generateCSVReport(reports) {
   const csvPath = path.join(__dirname, '../temp/reports.csv');
   
+  if (!fs.existsSync(path.join(__dirname, '../temp'))) {
+    fs.mkdirSync(path.join(__dirname, '../temp'));
+  }
+
   const csvWriter = createCsvWriter({
     path: csvPath,
     header: [
@@ -249,6 +266,8 @@ async function generateCSVReport(reports) {
       { id: 'confidence', title: 'Confidence (%)' },
       { id: 'safetyScore', title: 'Safety Score (%)' },
       { id: 'contaminationType', title: 'Contamination Type' },
+      { id: 'aiRiskLevel', title: 'AI Risk Level' },
+      { id: 'aiChemicals', title: 'AI Detected Chemicals' },
       { id: 'inspectorName', title: 'Inspector' },
       { id: 'generatedAt', title: 'Generated Date' },
       { id: 'ammonia', title: 'Ammonia (ppm)' },
@@ -267,6 +286,8 @@ async function generateCSVReport(reports) {
     confidence: report.results.confidence,
     safetyScore: report.results.safetyScore,
     contaminationType: report.results.contaminationType || 'None',
+    aiRiskLevel: report.riskLevel || 'N/A',
+    aiChemicals: report.detectedChemicals.map(c => c.name).join(', ') || (report.aiAnalyzed ? 'None' : 'Not Analyzed'),
     inspectorName: report.inspector.name,
     generatedAt: report.generatedAt.toLocaleDateString(),
     ammonia: report.sensorValues.ammonia || 0,

@@ -12,11 +12,18 @@ import io from 'socket.io-client';
 const Dashboard = () => {
   const [sensorData, setSensorData] = useState(mockSensorData);
   const [analysisResult, setAnalysisResult] = useState(mockAnalysisResult);
+  const [stats, setStats] = useState({
+    totalSamples: '0',
+    safePercentage: '0%',
+    moderateRisk: '0%',
+    dangerousRisk: '0%'
+  });
   const [alerts, setAlerts] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
   const [lastUpdate, setLastUpdate] = useState(new Date());
 
   useEffect(() => {
+    fetchInitialData();
     // Connect to Socket.IO backend
     const socket = io('http://localhost:5000');
 
@@ -58,19 +65,58 @@ const Dashboard = () => {
     };
   }, []);
 
+  const fetchInitialData = async () => {
+    setIsLoading(true);
+    try {
+      const token = localStorage.getItem('token');
+      // Fetch current sensor states
+      const sensorRes = await fetch('/api/sensors', {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      const sensorDataJson = await sensorRes.json();
+      
+      if (sensorDataJson.success) {
+        const newData = { ...sensorData };
+        sensorDataJson.data.forEach(s => {
+          const type = s.id.split('-')[0]; // Assuming ID format contains type
+          if (newData[type]) {
+            newData[type] = {
+              value: s.value,
+              unit: s.unit,
+              status: s.status,
+              timestamp: new Date(s.lastUpdate)
+            };
+          }
+        });
+        setSensorData(newData);
+      }
+
+      // Fetch sample statistics
+      const statsRes = await fetch('/api/ai/statistics', {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      const statsJson = await statsRes.json();
+      
+      if (statsJson.success) {
+        const { total, safe, mediumRisk, highRisk } = statsJson.data;
+        setStats({
+          totalSamples: total.toLocaleString(),
+          safePercentage: total > 0 ? `${Math.round((safe / total) * 100)}%` : '0%',
+          moderateRisk: total > 0 ? `${Math.round((mediumRisk / total) * 100)}%` : '0%',
+          dangerousRisk: total > 0 ? `${Math.round((highRisk / total) * 100)}%` : '0%'
+        });
+      }
+      
+      setLastUpdate(new Date());
+    } catch (error) {
+      console.error('Error fetching dashboard data:', error);
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   const handleRefresh = async () => {
-    setIsLoading(true);
-    // Simulate API call
-    setTimeout(() => {
-      setSensorData({
-        ammonia: { value: Math.random() * 60, unit: 'ppm', status: 'normal', timestamp: new Date() },
-        methane: { value: Math.random() * 180, unit: 'ppm', status: 'warning', timestamp: new Date() },
-        ethanol: { value: Math.random() * 60, unit: 'ppm', status: 'normal', timestamp: new Date() },
-        hydrogenSulfide: { value: Math.random() * 15, unit: 'ppm', status: 'danger', timestamp: new Date() }
-      });
-      setIsLoading(false);
-    }, 1000);
+    await fetchInitialData();
   };
 
   const getOverallStatus = () => {
@@ -266,10 +312,10 @@ const Dashboard = () => {
         {/* Quick Stats Grid */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-8">
           {[
-            { label: 'Samples Tested', value: '1,247', color: 'indigo' },
-            { label: 'Safe Products', value: '89%', color: 'emerald' },
-            { label: 'Moderate Risk', value: '8%', color: 'amber' },
-            { label: 'Dangerous', value: '3%', color: 'rose' }
+            { label: 'Samples Tested', value: stats.totalSamples, color: 'indigo' },
+            { label: 'Safe Products', value: stats.safePercentage, color: 'emerald' },
+            { label: 'Moderate Risk', value: stats.moderateRisk, color: 'amber' },
+            { label: 'Dangerous', value: stats.dangerousRisk, color: 'rose' }
           ].map((stat) => (
             <div key={stat.label} className="bg-white border border-slate-100 rounded-3xl p-8 text-center shadow-sm hover:shadow-md transition-all">
               <p className={`text-4xl font-black text-slate-800 tracking-tighter mb-1`}>{stat.value}</p>

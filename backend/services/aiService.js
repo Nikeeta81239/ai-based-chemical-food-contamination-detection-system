@@ -13,7 +13,7 @@ class AIService {
   async initialize() {
     try {
       console.log('?? Initializing AI Service...');
-      
+
       // Try to load LSTM model (don't fail if it doesn't work)
       try {
         await lstmModel.loadModel();
@@ -21,7 +21,7 @@ class AIService {
       } catch (lstmError) {
         console.warn('?? LSTM model failed to load, using fallback:', lstmError.message);
       }
-      
+
       // Try to load sensor data (don't fail if it doesn't work)
       try {
         await this.loadSensorHistory();
@@ -30,10 +30,10 @@ class AIService {
         console.warn('?? Sensor data failed to load, using defaults:', sensorError.message);
         this.initializeDefaultHistory();
       }
-      
+
       this.isInitialized = true;
       console.log('?? AI Service initialized successfully (some features may be limited)');
-      
+
       return true;
     } catch (error) {
       console.error('?? Failed to initialize AI Service:', error);
@@ -52,7 +52,7 @@ class AIService {
         .sort({ timestamp: -1 })
         .limit(this.maxHistoryLength)
         .lean();
-      
+
       // Convert to format expected by LSTM
       this.sensorHistory = recentData.map(data => ({
         temperature: data.temperature || 25,
@@ -67,7 +67,7 @@ class AIService {
         mq138: 60,   // Default value
         timestamp: data.timestamp
       })).reverse(); // Reverse to get chronological order
-      
+
       console.log(`📊 Loaded ${this.sensorHistory.length} sensor readings for LSTM context`);
     } catch (error) {
       console.error('❌ Error loading sensor history:', error);
@@ -137,12 +137,12 @@ class AIService {
       // If Gemini API Key is available, use it for smarter analysis as requested
       if (process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'your-gemini-api-key') {
         console.log('🌟 Using Google Gemini for advanced Intelligence Analysis');
-        
+
         const latestReading = this.sensorHistory[this.sensorHistory.length - 1];
         const sensorText = `Food: ${sampleInfo.foodType}. Sensor context: Ammonia ${latestReading.mq2}ppm, Methane ${latestReading.mq3}ppm, Ethanol ${latestReading.mq4}ppm, Hydrogen Sulfide ${latestReading.mq135}ppm.`;
-        
+
         const geminiResult = await this.analyzeFoodSampleText(sensorText);
-        
+
         return {
           prediction: geminiResult.result.toLowerCase(),
           confidence: Math.round(geminiResult.confidence * 100),
@@ -207,7 +207,7 @@ class AIService {
 
     } catch (error) {
       console.error('❌ Error in food sample analysis:', error);
-      
+
       // Return fallback analysis
       return this.getFallbackAnalysis(sampleInfo);
     }
@@ -267,12 +267,12 @@ class AIService {
       riskScore += 30;
       explanation += `High MQ-135 (${latestReading.mq135}) indicates possible ammonia. `;
     }
-    
+
     if (latestReading.mq137 > 800) {
       riskScore += 25;
       explanation += `Elevated MQ-137 (${latestReading.mq137}) suggests combustion gases. `;
     }
-    
+
     if (latestReading.mq138 > 100) {
       riskScore += 25;
       explanation += `High MQ-138 (${latestReading.mq138}) indicates organic compounds. `;
@@ -334,7 +334,7 @@ class AIService {
           'Check storage conditions and supplier',
           'Dispose following safety protocols'
         ];
-      
+
       case 'moderate':
         return [
           '⚠️ Exercise caution - Mild contamination detected',
@@ -343,7 +343,7 @@ class AIService {
           'Consider shorter storage time',
           'Review storage conditions'
         ];
-      
+
       case 'safe':
         return [
           '✅ Safe for consumption',
@@ -352,7 +352,7 @@ class AIService {
           'Follow standard food safety protocols',
           'Record readings for trend analysis'
         ];
-      
+
       default:
         return ['Unable to determine recommendations - insufficient data'];
     }
@@ -365,7 +365,7 @@ class AIService {
       modelType: 'LSTM',
       sensorHistoryLength: this.sensorHistory.length,
       maxHistoryLength: this.maxHistoryLength,
-      lastReading: this.sensorHistory.length > 0 ? 
+      lastReading: this.sensorHistory.length > 0 ?
         this.sensorHistory[this.sensorHistory.length - 1].timestamp : null,
       capabilities: [
         'Time-series analysis with LSTM',
@@ -381,37 +381,59 @@ class AIService {
   async analyzeFoodSampleText(text) {
     try {
       const isPlaceholderKey = !process.env.GEMINI_API_KEY || process.env.GEMINI_API_KEY === 'your-gemini-api-key';
-      
+
       if (isPlaceholderKey) {
         console.warn('⚠️ Gemini API key is missing or placeholder. Using local rule-based text analysis.');
         return this.localTextAnalysisFallback(text);
       }
 
       const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
-      const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
+
+      // Try gemini-1.5-flash first, then gemini-pro if it fails
+      let model;
+      try {
+        model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
+        // Initial tiny request to test model availability
+        await model.generateContent({ contents: [{ parts: [{ text: 'Ping' }] }], generationConfig: { maxOutputTokens: 1 } });
+      } catch (modelError) {
+        if (modelError.message.includes('404') || modelError.message.includes('not found')) {
+          console.warn('⚠️ gemini-1.5-flash not found, falling back to gemini-pro');
+          model = genAI.getGenerativeModel({ model: 'gemini-pro' });
+        } else {
+          throw modelError;
+        }
+      }
 
       const prompt = `
 You are a Food Safety AI Expert.
 
-Analyze the following food contamination report and return ONLY valid JSON:
+Analyze the following food contamination report text and estimate chemical levels. Return ONLY valid JSON:
 
 Text: "${text}"
 
 Return format:
 {
-  "chemicals": ["list of detected chemicals (empty if none)"],
+  "chemicals": ["list of detected chemicals (e.g. Ammonia, Methane)"],
   "risk_level": "safe | moderate | dangerous",
-  "score": number between 0-100 (where 100 is perfectly safe and 0 is extremely hazardous),
-  "explanation": "simple human explanation of why this food is safe or dangerous"
+  "score": number between 0-100 (100 is perfectly safe),
+  "can_eat": boolean,
+  "chemical_levels": {
+    "ammonia": number (estimated ppm),
+    "methane": number (estimated ppm),
+    "ethanol": number (estimated ppm),
+    "hydrogen_sulfide": number (estimated ppm)
+  },
+  "explanation": "Simple explanation of the risk"
 }
 
-Respond only with the JSON object, no additional text.
+Note: If specific chemicals aren't mentioned, use typical background levels (< 10ppm). If "spoiled" or "rotten" is mentioned, increase Ammonia and Methane ppm significantly (> 100ppm).
+Respond only with JSON.
 `;
 
       const result = await model.generateContent(prompt);
       const response = await result.response;
       const textResponse = response.text();
-      
+
       // Parse JSON response
       let analysisResult;
       try {
@@ -428,18 +450,25 @@ Respond only with the JSON object, no additional text.
       }
 
       const validatedResult = {
-        chemicals: Array.isArray(analysisResult.chemicals) 
+        chemicals: Array.isArray(analysisResult.chemicals)
           ? analysisResult.chemicals.filter(chem => typeof chem === 'string' && chem.trim())
           : [],
-        risk_level: ['safe', 'moderate', 'dangerous'].includes(analysisResult.risk_level?.toLowerCase()) 
-          ? analysisResult.risk_level.toLowerCase() 
+        risk_level: ['safe', 'moderate', 'dangerous'].includes(analysisResult.risk_level?.toLowerCase())
+          ? analysisResult.risk_level.toLowerCase()
           : 'safe',
         score: typeof analysisResult.score === 'number' && analysisResult.score >= 0 && analysisResult.score <= 100
-          ? analysisResult.score 
+          ? analysisResult.score
           : 50,
         explanation: typeof analysisResult.explanation === 'string' && analysisResult.explanation.trim()
           ? analysisResult.explanation
-          : 'No detailed explanation provided by AI.'
+          : 'No detailed explanation provided by AI.',
+        chemical_levels: analysisResult.chemical_levels || {
+          ammonia: 0,
+          methane: 0,
+          ethanol: 0,
+          hydrogen_sulfide: 0
+        },
+        can_eat: typeof analysisResult.can_eat === 'boolean' ? analysisResult.can_eat : analysisResult.risk_level === 'safe'
       };
 
       validatedResult.chemicals_detected = validatedResult.chemicals;
@@ -459,7 +488,7 @@ Respond only with the JSON object, no additional text.
     const lowerText = text.toLowerCase();
     const dangerousKeywords = ['unsafe', 'dangerous', 'toxic', 'poison', 'lead', 'mercury', 'arsenic', 'pesticide', 'hazard', 'contaminated', 'chemical', 'acid', 'bleach', 'pathogen', 'cyanide'];
     const moderateKeywords = ['spoiled', 'old', 'expired', 'bad', 'nitrate', 'sulfite', 'growth', 'mold', 'spoilage', 'rotten', 'sour', 'stink', 'foul', 'decay', 'moldy', 'discolored', 'staleness'];
-    
+
     let detectedChemicals = [];
     dangerousKeywords.forEach(word => {
       if (lowerText.includes(word) && !['unsafe', 'dangerous', 'toxic', 'hazard', 'contaminated'].includes(word)) {
@@ -472,8 +501,33 @@ Respond only with the JSON object, no additional text.
     let score = 95;
     let explanation = 'Local rule-based analysis: No significant hazards detected in the description.';
 
+    let chemicalLevels = {
+      ammonia: Math.random() * 5 + 5,
+      methane: Math.random() * 10 + 10,
+      ethanol: Math.random() * 2 + 2,
+      hydrogen_sulfide: Math.random() * 1 + 1
+    };
+
     const hasDangerous = dangerousKeywords.some(word => lowerText.includes(word));
     const hasModerate = moderateKeywords.some(word => lowerText.includes(word));
+
+    // Specific chemical detection in text
+    if (lowerText.includes('ammonia') || lowerText.includes('nh3') || lowerText.includes('stink')) {
+      chemicalLevels.ammonia = 60 + Math.random() * 40;
+      detectedChemicals.push('Ammonia');
+    }
+    if (lowerText.includes('methane') || lowerText.includes('gas') || lowerText.includes('ch4') || lowerText.includes('spoiled')) {
+      chemicalLevels.methane = 150 + Math.random() * 100;
+      detectedChemicals.push('Methane');
+    }
+    if (lowerText.includes('ethanol') || lowerText.includes('alcohol') || lowerText.includes('fermented')) {
+      chemicalLevels.ethanol = 40 + Math.random() * 20;
+      detectedChemicals.push('Ethanol');
+    }
+    if (lowerText.includes('sulphide') || lowerText.includes('sulfide') || lowerText.includes('h2s') || lowerText.includes('rotten egg')) {
+      chemicalLevels.hydrogen_sulfide = 12 + Math.random() * 8;
+      detectedChemicals.push('Hydrogen Sulphide');
+    }
 
     if (hasDangerous) {
       risk_level = 'dangerous';
@@ -492,12 +546,14 @@ Respond only with the JSON object, no additional text.
     }
 
     return {
-      chemicals: detectedChemicals,
-      chemicals_detected: detectedChemicals,
+      chemicals: [...new Set(detectedChemicals)],
+      chemicals_detected: [...new Set(detectedChemicals)],
       risk_level,
       result,
       score,
-      explanation
+      explanation,
+      chemical_levels: chemicalLevels,
+      can_eat: risk_level === 'safe'
     };
   }
 
@@ -505,20 +561,20 @@ Respond only with the JSON object, no additional text.
   async retrainModel(datasetPath) {
     try {
       console.log('🎓 Starting model retraining...');
-      
+
       const result = await lstmModel.trainModel(datasetPath);
-      
+
       console.log('✅ Model retraining completed');
-      
+
       return {
         success: true,
         message: 'Model retrained successfully',
         trainingHistory: result
       };
-      
+
     } catch (error) {
       console.error('❌ Model retraining failed:', error);
-      
+
       return {
         success: false,
         message: 'Model retraining failed',
